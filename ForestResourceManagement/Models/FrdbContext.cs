@@ -31,9 +31,8 @@ public partial class FrdbContext : DbContext
 
     public virtual DbSet<XaTable> XaTables { get; set; }
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
-        => optionsBuilder.UseSqlServer("Server=kagaminehaku.softether.net,25564;Database=FRDB;user id=sa;password=17102003;trust server certificate=true");
+    // Connection string is provided by DI (AppHost) via DbContextOptions.
+    // Do NOT reintroduce OnConfiguring with a hardcoded connection string.
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
