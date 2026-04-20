@@ -36,8 +36,12 @@
 | Loại ứng dụng | Windows Forms Desktop (`WinExe`) |
 | Target Framework | `net8.0-windows` |
 | Ngôn ngữ | C# 12 (Nullable enabled, ImplicitUsings enabled) |
-| Kiểu kiến trúc | 3 lớp: **UI Forms ↔ Controllers ↔ EF Core DbContext ↔ SQL Server** |
+| Kiểu kiến trúc | **Layered**: UI Forms ↔ Services (DI) ↔ EF Core DbContext ↔ SQL Server |
+| DI container | `Microsoft.Extensions.Hosting` (xem [AppHost.cs](ForestResourceManagement/Infrastructure/AppHost.cs)) |
+| Logging | Serilog (console + file daily rotating) |
 | Entry point | [Program.cs](ForestResourceManagement/Program.cs) → [Login.cs](ForestResourceManagement/Login.cs) → [MainUI.cs](ForestResourceManagement/MainUI.cs) |
+| Test | `dotnet test` — **18/18 pass** ([tests/](tests/)) |
+| CI | GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) |
 
 Dự án mô phỏng hệ thống quản lý nội bộ của một đơn vị kiểm lâm/lâm nghiệp, nơi người dùng đã xác thực có thể tra cứu và cập nhật dữ liệu danh mục (Huyện, Xã), soạn thảo tài liệu hướng dẫn, xem nhật ký và (dự kiến) phân quyền người dùng.
 
@@ -104,39 +108,67 @@ Thông tin chi tiết trong [ForestResourceManagement.csproj](ForestResourceMana
 
 ```
 ForestResourceManagement-master/
-├── .gitattributes                          # chuẩn git cho repo .NET
-├── .gitignore                              # 362 dòng — ignore build output
-├── README.md                               # file này
-├── ForestResourceManagement.sln            # solution (1 project)
-└── ForestResourceManagement/
-    ├── ForestResourceManagement.csproj     # tham chiếu EF Core, target net8.0-windows
-    ├── Program.cs                          # entry point, mở form Login
-    ├── Login.cs / Login.Designer.cs        # form đăng nhập
-    ├── Login.resx                          # tài nguyên form Login
-    ├── MainUI.cs / MainUI.Designer.cs      # form chính (8 tab)
-    ├── MainUI.resx                         # tài nguyên form MainUI
-    ├── .resx                               # file tài nguyên mồ côi (kỳ lạ)
-    ├── Controllers/
-    │   ├── ForestControllerUserAccounts.cs # controller CRUD user + log
-    │   └── LogsController.cs               # class rỗng — chưa triển khai
-    ├── Models/                             # EF Core entities & DbContext
-    │   ├── FrdbContext.cs                  # DbContext + mapping fluent
-    │   ├── AccessTable.cs                  # quyền (id int)
-    │   ├── RoleGroupTable.cs               # nhóm quyền (id guid)
-    │   ├── RoleGroupAccess.cs              # bảng nối role ↔ access
-    │   ├── UserAccount.cs                  # tài khoản người dùng
-    │   ├── LogTable.cs                     # nhật ký
-    │   ├── InstructionTable.cs             # hướng dẫn nghiệp vụ
-    │   ├── HuyenTable.cs                   # huyện (1 – n xã)
-    │   └── XaTable.cs                      # xã
-    ├── MixForm/                            # dialog phụ trợ
-    │   ├── HuyenForm.cs                    # thêm/sửa Huyện
-    │   ├── HuyenForm.resx
-    │   └── XaForm.cs                       # thêm/sửa Xã
-    └── Properties/
-        └── DataSources/                    # descriptor dùng cho Designer
-            ├── ForestResourceManagement.Models.FrdbContext.datasource
-            └── LogTable.datasource
+├── .editorconfig                           # quy ước format C#
+├── Directory.Build.props                   # thuộc tính chung cho mọi project
+├── .gitattributes / .gitignore
+├── README.md / CHANGELOG.md / CONTRIBUTING.md / LICENSE / SECURITY.md
+├── PROJECT_STATISTICS.md
+├── ForestResourceManagement.sln            # solution (2 project)
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml                          # build + test + coverage
+│   │   └── release.yml                     # publish win-x64 single-file khi tag v*
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md
+│   │   └── feature_request.md
+│   ├── pull_request_template.md
+│   └── dependabot.yml
+├── docs/
+│   └── adr/                                # Architecture Decision Records
+│       ├── 0000-template.md
+│       ├── 0001-use-winforms.md
+│       ├── 0002-use-efcore-sqlserver.md
+│       ├── 0003-bcrypt-for-passwords.md
+│       ├── 0004-di-with-hosting.md
+│       └── 0005-serilog-for-logging.md
+├── ForestResourceManagement/               # project chính
+│   ├── ForestResourceManagement.csproj
+│   ├── appsettings.json                    # connection string + logging + security opts
+│   ├── appsettings.Development.json        # override cho dev (gitignored)
+│   ├── Program.cs                          # AppHost.Build() + Application.Run(Login)
+│   ├── Login.cs / Login.Designer.cs        # form đăng nhập (xác thực qua IUserService)
+│   ├── MainUI.cs / MainUI.Designer.cs      # form chính — dùng DI
+│   ├── Infrastructure/
+│   │   ├── AppHost.cs                      # DI container bootstrap
+│   │   ├── Logging/
+│   │   │   ├── IAuditLogger.cs
+│   │   │   └── DbAuditLogger.cs            # ghi vào LogTable + Serilog
+│   │   └── PasswordHashing/
+│   │       ├── IPasswordHasher.cs
+│   │       └── BcryptPasswordHasher.cs
+│   ├── Options/
+│   │   └── SecurityOptions.cs              # bcrypt work factor, lockout settings
+│   ├── Services/                           # tầng nghiệp vụ
+│   │   ├── IUserService.cs + UserService.cs
+│   │   ├── IHuyenService.cs + HuyenService.cs
+│   │   ├── IXaService.cs + XaService.cs
+│   │   ├── IInstructionService.cs + InstructionService.cs
+│   │   └── ILogQueryService.cs + LogQueryService.cs
+│   ├── Models/                             # EF Core entities & DbContext
+│   │   ├── FrdbContext.cs                  # DbContext (connection string qua DI)
+│   │   └── (8 entity: Access, RoleGroup, RoleGroupAccess, User, Log, Instruction, Huyen, Xa)
+│   ├── MixForm/
+│   │   ├── HuyenForm.cs / HuyenForm.resx
+│   │   └── XaForm.cs
+│   └── Properties/DataSources/
+└── tests/
+    └── ForestResourceManagement.UnitTests/
+        ├── ForestResourceManagement.UnitTests.csproj
+        ├── Helpers/TestDbFactory.cs
+        ├── Infrastructure/BcryptPasswordHasherTests.cs   (5 tests)
+        └── Services/
+            ├── UserServiceTests.cs                       (10 tests)
+            └── HuyenServiceTests.cs                      (3 tests)
 ```
 
 ---
@@ -145,38 +177,35 @@ ForestResourceManagement-master/
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                       UI  (Windows Forms)                   │
+│                       UI (Windows Forms)                    │
 │  Login ─────► MainUI ─────► HuyenForm / XaForm              │
-│                │                                            │
-│                ▼                                            │
-│   BindingSource ↔ DataGridView / ComboBox / RichTextBox     │
-└────────────────┬────────────────────────────────────────────┘
-                 │
-                 ▼
+│    │                                                        │
+│    │  ⇒ DI ctor injection qua IServiceScope                 │
+│    ▼                                                        │
+└─────────────────────────────────────────────────────────────┘
 ┌─────────────────────────────────────────────────────────────┐
-│           Controllers (POCO helpers, không MVC web)         │
-│  ForestControllerUserAccounts  — CRUD user/role + LogAction │
-│  LogsController                — (chưa triển khai)          │
-└────────────────┬────────────────────────────────────────────┘
-                 │
-                 ▼
+│                 Services (nghiệp vụ, POCO)                  │
+│  IUserService / IHuyenService / IXaService /                │
+│  IInstructionService / ILogQueryService / IAuditLogger      │
+└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│    Infrastructure (BCrypt hashing, Serilog, DbAuditLogger)  │
+└─────────────────────────────────────────────────────────────┘
 ┌─────────────────────────────────────────────────────────────┐
 │              Data Access (EF Core 9)                        │
-│  FrdbContext : DbContext                                    │
-│   ├── 8 DbSet: Access, RoleGroup, RoleGroupAccess,          │
-│   │            UserAccount, Log, Instruction, Huyen, Xa     │
-│   └── OnModelCreating → fluent mapping                      │
-└────────────────┬────────────────────────────────────────────┘
-                 │  (SQL Server provider)
-                 ▼
+│  FrdbContext : DbContext  — options qua DI                  │
+│  8 entity + fluent mapping                                  │
+└─────────────────────────────────────────────────────────────┘
 ┌─────────────────────────────────────────────────────────────┐
-│               SQL Server  (DB tên: FRDB)                    │
+│               SQL Server (DB tên: FRDB)                     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 **Ghi chú**
-- `MainUI` hiện khởi tạo `FrdbContext` trực tiếp ([MainUI.cs:23](ForestResourceManagement/MainUI.cs#L23)) — không có DI container.
-- Mọi thao tác dữ liệu quan trọng được "wrap" qua `LogAction` để ghi vào `LogTable`.
+- `Program.cs` khởi tạo [AppHost](ForestResourceManagement/Infrastructure/AppHost.cs), resolve [Login](ForestResourceManagement/Login.cs) từ một scope.
+- Khi login thành công, scope mới được tạo cho [MainUI](ForestResourceManagement/MainUI.cs); `DbContext` có vòng đời đúng theo scope đó.
+- Audit trail đi qua `IAuditLogger` → ghi vào `LogTable` **và** Serilog.
+- Kết nối DB đọc từ `appsettings.json` hoặc User Secrets, **không còn hard-code**.
 
 ---
 
@@ -258,26 +287,35 @@ Cả hai đều dùng **pattern constructor nạp chồng**: không truyền ent
 
 ---
 
-## 9. Danh sách nghiệp vụ (Controller API)
+## 9. Service API
 
-File: [ForestControllerUserAccounts.cs](ForestResourceManagement/Controllers/ForestControllerUserAccounts.cs)
+Service layer ở [Services/](ForestResourceManagement/Services). Mọi form chỉ phụ thuộc vào interface.
 
-| Nhóm | Method | Ý nghĩa |
-|---|---|---|
-| Logging | `LogAction(username, action)` | Ghi 1 dòng vào `LogTable`, tự sinh `LogId` (Guid) và `LogIndex = Count+1` |
-| Access | `GetAccessList(username)` | Lấy danh sách quyền |
-| Role | `GetRoleGroups`, `GetRoleGroupDetails`, `AddRoleGroup`, `UpdateRoleGroup`, `DeleteRoleGroup` | CRUD nhóm quyền |
-| User | `Login(username, password)` | So khớp chuỗi phẳng — **không hash** |
-| User | `GetUserDetails`, `UpdateUserDetails` | Chi tiết & cập nhật tài khoản |
-| User | `ReportForgotPassword`, `BanUser` | Đánh dấu cờ trong `UserAccount` |
-| User | `AssignRoleGroup(userId, roleGroupId, ...)` | Gán nhóm quyền cho user |
-| Report | `GetAccessByRoleGroup` | Quyền hiện có của 1 nhóm |
-| Report | `ReportUserStatistics` | Danh sách toàn bộ user |
-| Report | `ReportAccessHistory` | Log chứa từ khóa `"Access"` |
-| Report | `ReportSystemActivity` | Toàn bộ log |
-| Report | `ReportSummary` | Object `{ TotalUsers, TotalRoleGroups, TotalAccessLogs }` |
+### `IUserService` — [UserService.cs](ForestResourceManagement/Services/UserService.cs)
+| Method | Ý nghĩa |
+|---|---|
+| `Login(username, password)` | Xác thực bằng BCrypt, kiểm tra `IsActive`, log kết quả |
+| `GetByUsername`, `List` | Đọc dữ liệu user |
+| `Create(user, plainPassword)` | Tạo user mới, hash password, sinh Guid |
+| `Update(user)` | Cập nhật thông tin user |
+| `SetActive(uid, active)` | Ban / unban |
+| `ChangePassword(uid, newPlainPassword)` | Đổi mật khẩu (validate ≥ 8 ký tự) |
+| `AssignRoleGroup(uid, roleGroupId?)` | Gán nhóm quyền |
 
-> **Mọi method** đều gọi `LogAction(...)` sau khi thực hiện để đảm bảo audit trail.
+### `IHuyenService` — [HuyenService.cs](ForestResourceManagement/Services/HuyenService.cs)
+`List`, `Search(term)`, `Create(name, info, actingUser)`, `Update`, `Delete` (cascade Xã).
+
+### `IXaService` — [XaService.cs](ForestResourceManagement/Services/XaService.cs)
+`ListByHuyen(huyenId)`, `Search(huyenId, term)`, `Create(huyenId, name, info, actingUser)`, `Update`, `Delete`.
+
+### `IInstructionService` — [InstructionService.cs](ForestResourceManagement/Services/InstructionService.cs)
+`List`, `Get(id)`, `Create`, `Delete`.
+
+### `ILogQueryService` — [LogQueryService.cs](ForestResourceManagement/Services/LogQueryService.cs)
+`Recent(take=500)`, `Search(term, take=500)` — server-side `EF.Functions.Like`.
+
+### `IAuditLogger` — [DbAuditLogger.cs](ForestResourceManagement/Infrastructure/Logging/DbAuditLogger.cs)
+Tất cả service gọi `_audit.Log(username, action, detail?)` → ghi `LogTable` + mirror sang Serilog.
 
 ---
 
@@ -301,36 +339,52 @@ dotnet run --project ForestResourceManagement/ForestResourceManagement.csproj
 ```
 hoặc mở `ForestResourceManagement.sln` trong **Visual Studio 2022** và nhấn **F5**.
 
-### 10.4. Chạy file đã build
+### 10.4. Chạy test
+```bash
+dotnet test ForestResourceManagement.sln
+```
+Kết quả mong đợi: **18/18 pass**.
+
+### 10.5. Chạy file đã build
 Sau khi build thành công, file thực thi nằm ở:
 ```
 ForestResourceManagement/bin/Debug/net8.0-windows/ForestResourceManagement.exe
 ```
 
+### 10.6. Publish bản phát hành (self-contained single-file)
+```bash
+dotnet publish ForestResourceManagement/ForestResourceManagement.csproj \
+  -c Release -r win-x64 --self-contained true \
+  /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true
+```
+Kết quả ở `ForestResourceManagement/bin/Release/net8.0-windows/win-x64/publish/`.
+
 ---
 
 ## 11. Cấu hình kết nối CSDL
 
-> ⚠️ **Cảnh báo**: connection string hiện được **hard-code** trong mã nguồn ([FrdbContext.cs:36](ForestResourceManagement/Models/FrdbContext.cs#L36)) — chứa cả mật khẩu tài khoản `sa`. Compiler cũng đã hiện `#warning` tại [FrdbContext.cs:35](ForestResourceManagement/Models/FrdbContext.cs#L35).
+Connection string đọc từ **`appsettings.json`** (section `ConnectionStrings:Frdb`) qua DI. Không còn hard-code trong `FrdbContext`.
 
-Chuỗi hiện tại:
-```
-Server=<host>,<port>;Database=FRDB;user id=sa;password=<mật khẩu>;trust server certificate=true
+### 11.1. Thay đổi cho dev
+Sửa [appsettings.Development.json](ForestResourceManagement/appsettings.Development.json) (file đã được `.gitignore`):
+```json
+{
+  "ConnectionStrings": {
+    "Frdb": "Server=localhost;Database=FRDB;Trusted_Connection=True;TrustServerCertificate=True;"
+  }
+}
 ```
 
-### 11.1. Cách thay đổi tạm thời (dev)
-Sửa trực tiếp trong [FrdbContext.cs](ForestResourceManagement/Models/FrdbContext.cs#L36):
-```csharp
-optionsBuilder.UseSqlServer("Server=localhost;Database=FRDB;Trusted_Connection=True;TrustServerCertificate=True;");
+### 11.2. Prod — dùng User Secrets hoặc biến môi trường
+```bash
+dotnet user-secrets set "ConnectionStrings:Frdb" "Server=...;..." \
+  --project ForestResourceManagement/ForestResourceManagement.csproj
 ```
-
-### 11.2. Cách chuẩn (nên làm)
-1. Thêm `Microsoft.Extensions.Configuration.Json` vào `.csproj`.
-2. Tạo `appsettings.json`:
-   ```json
-   { "ConnectionStrings": { "Frdb": "Server=...;Database=FRDB;..." } }
-   ```
-3. Đọc từ `Program.cs` và truyền qua `DbContextOptions` vào `FrdbContext` (overload đã sẵn ở [FrdbContext.cs:13](ForestResourceManagement/Models/FrdbContext.cs#L13)).
+Hoặc biến môi trường:
+```
+ConnectionStrings__Frdb=Server=...;Database=FRDB;Encrypt=True;...
+```
+(Thứ tự ưu tiên: env > user-secrets > `appsettings.{Env}.json` > `appsettings.json`.)
 
 ### 11.3. Sinh CSDL
 Repo hiện **không có file migration**. Có hai cách tạo DB:
@@ -371,30 +425,31 @@ Trong đó code auto-generated (`*.Designer.cs`) chiếm **778 / 1.741 ≈ 44,7%
 
 ## 13. Các vấn đề đã biết
 
-### 🔴 An ninh (critical)
-1. **Connection string lộ mật khẩu** trong mã nguồn — [FrdbContext.cs:36](ForestResourceManagement/Models/FrdbContext.cs#L36). Chuyển sang `appsettings.json` / User Secrets / biến môi trường.
-2. **Mật khẩu lưu plaintext** — [ForestControllerUserAccounts.cs:79](ForestResourceManagement/Controllers/ForestControllerUserAccounts.cs#L79). Cần hash (BCrypt / PBKDF2) + salt.
-3. **Login bypass** — [Login.cs:17](ForestResourceManagement/Login.cs#L17) luôn log vào với user `"admin"` bất kể input. Phải gọi `ForestControllerUserAccounts.Login()` và kiểm tra kết quả.
+### ✅ Đã fix (bản hiện tại)
+- Connection string + mật khẩu DB đã chuyển ra `appsettings.json` + User Secrets.
+- Mật khẩu user hash bằng **BCrypt** (work factor 12, cấu hình được).
+- Login bypass đã được gỡ — xác thực thật qua `IUserService.Login`.
+- Lỗi cú pháp tại `MainUI.cs:334` đã sửa.
+- `LogsController.cs` trống & file `.resx` mồ côi đã xoá.
+- `FrdbContext` được inject qua DI — không còn `new FrdbContext()` trong UI.
+- Search huyện/xã/log server-side qua `EF.Functions.Like`.
+- Input validation: tên/password không rỗng, password ≥ 8 ký tự.
 
-### 🟠 Lỗi biên dịch / runtime khả nghi
-4. [MainUI.cs:334](ForestResourceManagement/MainUI.cs#L334) — `MessageBox.Show(...) == DialogResult.Yes)` thiếu `if (` ở đầu dòng. Có thể chặn build hoặc là copy-paste lỗi.
-5. [Controllers/LogsController.cs](ForestResourceManagement/Controllers/LogsController.cs) — class `internal` trống, chưa triển khai.
-6. `LogAction` tính `LogIndex = Count() + 1` — race condition khi có nhiều client ghi log song song.
-7. `UseWindowsForms` + `Nullable enable` + method trả `null` vẫn chưa đồng bộ: nhiều chỗ dùng `string = null!` (bypass nullability check) trong Models.
-
-### 🟡 Chất lượng mã
-8. `MainUI` khởi tạo trực tiếp `FrdbContext` — không có DI, khó test.
-9. Nhiều handler mang tên tự sinh (`button1_Click`, `button2_Click`, `textBox1_TextChanged`…).
-10. Các hàm `LoadXxxList` load toàn bộ bảng — không phân trang, không bộ nhớ đệm.
-11. Ghi log xuyên suốt UI — nên chuyển sang `ILogger`/AOP.
-12. File `ForestResourceManagement/.resx` (tên file bắt đầu bằng dấu chấm, không gắn với form nào) — có thể là dư thừa.
-13. `RoleGroupAccess` được cấu hình `HasNoKey` — cản trở cập nhật entity này qua EF bằng cách thông thường.
+### 🟠 Còn tồn đọng (xem `plan/` cho chi tiết)
+- `LogIndex = Max+1` vẫn race-prone → cần migration chuyển sang IDENTITY.
+- `RoleGroupAccess` đang `HasNoKey()` → không CRUD được qua EF theo PK.
+- Tab `UserManager`, `tabPage2..5` chưa có nội dung thực sự (skeleton).
+- Chưa có migration chính thức — DB đang được scaffold ngược.
+- Control của form còn tên mặc định (`button1/2/3`, `textBox1-4`) — rủi ro khi đổi tên do Designer bind.
+- Chưa có module "RoleGroup matrix UI" để phân quyền thật sự.
+- Chưa có session timeout / account lockout sau N lần sai.
 
 ### 🟢 Điểm tốt
-- Tách `Models` / `Controllers` / `Forms` rõ ràng.
-- Dùng EF Core 9 cập nhật nhất, fluent mapping đầy đủ.
-- Có audit log xuyên suốt CRUD.
-- Dialog Huyện/Xã tái sử dụng constructor pattern cho Thêm/Sửa.
+- Layered architecture (UI → Services → Infrastructure → EF) rõ ràng.
+- DI đầy đủ, test được từng tầng.
+- Audit log qua interface — dễ swap implementation.
+- CI chạy build + test + coverage mỗi PR.
+- LICENSE, CHANGELOG, CONTRIBUTING, SECURITY, ADR đầy đủ.
 
 ---
 
@@ -440,8 +495,8 @@ chore: cấu hình / build / công cụ
 
 ## 16. Giấy phép
 
-Chưa chọn giấy phép chính thức. Khi phát hành, cân nhắc **MIT** (nếu muốn open-source) hoặc license nội bộ của đơn vị sử dụng.
+Phát hành theo **[MIT License](LICENSE)** — cho phép dùng, sửa đổi, phân phối, dùng thương mại, miễn là giữ attribution.
 
 ---
 
-_Last updated: 2026-04-21_
+_Last updated: 2026-04-21 (sau refactor round 1: DI + BCrypt + tests + CI)._
