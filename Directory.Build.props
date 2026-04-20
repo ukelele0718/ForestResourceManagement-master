@@ -1,0 +1,21 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Assembly metadata">
+    <Company>ForestResourceManagement Contributors</Company>
+    <Product>ForestResourceManagement</Product>
+    <Copyright>Copyright (c) 2026 ForestResourceManagement Contributors</Copyright>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

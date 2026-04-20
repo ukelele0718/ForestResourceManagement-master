@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Internal planning notes (not for publish)
+plan/
+
+# Runtime artifacts
+logs/
+*.log
+
+# Local dev overrides
+appsettings.Development.json
