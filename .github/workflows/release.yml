@@ -34,7 +34,7 @@ jobs:
           Compress-Archive -Path publish/win-x64/* -DestinationPath ForestResourceManagement-${{ github.ref_name }}-win-x64.zip
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: ForestResourceManagement-${{ github.ref_name }}-win-x64.zip
           generate_release_notes: true
