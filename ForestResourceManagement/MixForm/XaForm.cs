@@ -11,7 +11,7 @@ namespace ForestResourceManagement.MixForm
     {
         public XaTable Xa { get; private set; }
 
-        public XaForm(XaTable xa = null)
+        public XaForm(XaTable? xa = null)
         {
             Text = xa == null ? "Thêm Xã" : "Sửa Xã";
             StartPosition = FormStartPosition.CenterScreen;

@@ -11,7 +11,7 @@ namespace ForestResourceManagement.MixForm
     {
         public HuyenTable Huyen { get; private set; }
 
-        public HuyenForm(HuyenTable huyen = null)
+        public HuyenForm(HuyenTable? huyen = null)
         {
             Text = huyen == null ? "Thêm Huyện" : "Sửa Huyện";
             StartPosition = FormStartPosition.CenterScreen;

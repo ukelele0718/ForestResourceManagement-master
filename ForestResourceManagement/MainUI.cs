@@ -1,352 +1,327 @@
-﻿using Microsoft.EntityFrameworkCore;
-using System;
-using System.Linq;
-using System.Windows.Forms;
-using ForestResourceManagement.Models;
 using ForestResourceManagement.MixForm;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement;
-using ForestResourceManagement.Controllers;
+using ForestResourceManagement.Models;
+using ForestResourceManagement.Services;
 
-namespace ForestResourceManagement
+namespace ForestResourceManagement;
+
+public partial class MainUI : Form
 {
-    public partial class MainUI : Form
+    private readonly IHuyenService _huyenService;
+    private readonly IXaService _xaService;
+    private readonly IInstructionService _instructionService;
+    private readonly ILogQueryService _logQueryService;
+
+    private readonly BindingSource _huyenBinding = new();
+    private readonly BindingSource _xaBinding = new();
+    private readonly BindingSource _logBinding = new();
+
+    private string _username = "(unknown)";
+
+    public MainUI(
+        IHuyenService huyenService,
+        IXaService xaService,
+        IInstructionService instructionService,
+        ILogQueryService logQueryService)
     {
-        private FrdbContext _dbContext;
-        private BindingSource _bindingSource;
-        private BindingSource _bindingSource2;
-        private BindingSource _bindingSourceLog;
-        private string username;
-        private ForestControllerUserAccounts _controllerUserAccounts;
-        public MainUI(string usn)
+        _huyenService = huyenService;
+        _xaService = xaService;
+        _instructionService = instructionService;
+        _logQueryService = logQueryService;
+
+        InitializeComponent();
+
+        DanhSachHuyenDGV.DataSource = _huyenBinding;
+        DanhSachXa.DataSource = _xaBinding;
+        DanhSachLog.DataSource = _logBinding;
+    }
+
+    public void SetCurrentUser(string username)
+    {
+        _username = username;
+        Load += (_, _) =>
         {
-            InitializeComponent();
-            _dbContext = new FrdbContext();
-            _controllerUserAccounts = new ForestControllerUserAccounts(_dbContext);
-            username = usn;
             LoadHuyenList();
             LoadLogList();
-            LoadInsList();
+            LoadInstructionList();
+        };
+    }
 
-            //DanhSachHuyen.SelectedIndexChanged += DanhSachHuyen_SelectedIndexChanged;
-        }
+    private void LoadInstructionList()
+    {
+        var list = _instructionService.List();
+        comboBox1.DataSource = null;
+        comboBox1.DataSource = list;
+        comboBox1.DisplayMember = nameof(InstructionTable.InstructionName);
+        comboBox1.ValueMember = nameof(InstructionTable.InstructionId);
+        comboBox1.SelectedIndex = -1;
+    }
 
-        private void LoadInsList()
+    private void LoadHuyenList()
+    {
+        var list = _huyenService.List();
+        _huyenBinding.DataSource = list;
+
+        DanhSachHuyen.DataSource = null;
+        DanhSachHuyen.DataSource = list;
+        DanhSachHuyen.DisplayMember = nameof(HuyenTable.TenHuyen);
+        DanhSachHuyen.ValueMember = nameof(HuyenTable.HuyenId);
+        DanhSachHuyen.SelectedIndex = -1;
+    }
+
+    private void LoadLogList()
+    {
+        _logBinding.DataSource = _logQueryService.Recent();
+    }
+
+    private void LoadXaList(int huyenId)
+    {
+        _xaBinding.DataSource = _xaService.ListByHuyen(huyenId);
+    }
+
+    private void ClearXaList()
+    {
+        _xaBinding.DataSource = Array.Empty<XaTable>();
+    }
+
+    private void DanhSachHuyen_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        if (DanhSachHuyen.SelectedValue is int selectedHuyenId)
         {
-            comboBox1.DataSource = null ;
-            comboBox1.DataSource= _dbContext.InstructionTables.ToList();
-            comboBox1.DisplayMember = "InstructionName";
-            comboBox1.ValueMember = "InstructionId";
-            comboBox1.SelectedIndex = -1;
-            _controllerUserAccounts.LogAction(username, "Load Danh Sach Huong Dan");
+            LoadXaList(selectedHuyenId);
         }
+    }
 
-        private void LoadHuyenList()
+    private void ThemHuyen_Click(object sender, EventArgs e)
+    {
+        using var form = new HuyenForm();
+        if (form.ShowDialog() != DialogResult.OK)
         {
-            if (_bindingSource2 == null)
-            {
-                _bindingSource2 = new BindingSource();
-            }
-
-            var huyenList = _dbContext.HuyenTables.ToList();
-
-            _bindingSource2.DataSource = huyenList;
-
-            DanhSachHuyenDGV.DataSource = _bindingSource2;
-
-            DanhSachHuyen.DataSource = huyenList;
-            DanhSachHuyen.DisplayMember = "TenHuyen";
-            DanhSachHuyen.ValueMember = "HuyenId";
-            DanhSachHuyen.SelectedIndex = -1;
-            _controllerUserAccounts.LogAction(username, "Load Danh Sach Huyen");
+            return;
         }
 
-        private void LoadLogList()
+        try
         {
-            if (_bindingSourceLog == null)
-            {
-                _bindingSourceLog = new BindingSource();
-            }
-
-            var loglist = _dbContext.LogTables.ToList();
-            _bindingSourceLog.DataSource = null;
-            _bindingSourceLog.DataSource = loglist;
-            DanhSachLog.DataSource = null;
-            DanhSachLog.DataSource = _bindingSourceLog;
-
-            _controllerUserAccounts.LogAction(username, "Load Danh Sach Log");
-
-
+            _huyenService.Create(form.Huyen.TenHuyen, form.Huyen.Info, _username);
+            LoadHuyenList();
         }
-
-        private void LoadXaList(int huyenId)
+        catch (Exception ex)
         {
-            _controllerUserAccounts.LogAction(username, "Load Danh Sach Xa");
-            var xaList = _dbContext.XaTables.Where(x => x.HuyenId == huyenId).ToList();
-
-            if (_bindingSource == null)
-            {
-                _bindingSource = new BindingSource();
-                DanhSachXa.DataSource = _bindingSource;
-            }
-
-            _bindingSource.DataSource = xaList;
+            ShowError(ex);
         }
+    }
 
+    private void SuaHuyen_Click(object sender, EventArgs e)
+    {
+        if (DanhSachHuyenDGV.SelectedRows.Count == 0) return;
+        if (DanhSachHuyenDGV.SelectedRows[0].DataBoundItem is not HuyenTable selected) return;
 
-        private void ClearXaList()
+        var clone = new HuyenTable
         {
-            DanhSachXa.DataSource = null;
-        }
+            HuyenId = selected.HuyenId,
+            TenHuyen = selected.TenHuyen,
+            Info = selected.Info,
+        };
 
-        private void DanhSachHuyen_SelectedIndexChanged(object sender, EventArgs e)
+        using var form = new HuyenForm(clone);
+        if (form.ShowDialog() != DialogResult.OK)
         {
-            if (DanhSachHuyen.SelectedValue is int selectedHuyenId)
-            {
-                LoadXaList(selectedHuyenId);
-            }
+            return;
         }
 
-        private void ThemHuyen_Click(object sender, EventArgs e)
+        try
         {
-            using (var form = new HuyenForm())
-            {
-                if (form.ShowDialog() == DialogResult.OK)
-                {
-                    var newHuyen = form.Huyen;
-                    _dbContext.HuyenTables.Add(newHuyen);
-                    _dbContext.SaveChanges();
-                    _controllerUserAccounts.LogAction(username, $"Them Huyen{newHuyen.TenHuyen}");
-                    LoadHuyenList();
-                }
-            }
+            _huyenService.Update(clone, _username);
+            LoadHuyenList();
         }
-
-        private void SuaHuyen_Click(object sender, EventArgs e)
+        catch (Exception ex)
         {
-            if (DanhSachHuyenDGV.SelectedRows.Count > 0)
-            {
-                var selectedHuyen = DanhSachHuyenDGV.SelectedRows[0].DataBoundItem as HuyenTable;
-                if (selectedHuyen != null)
-                {
-                    using (var form = new HuyenForm(selectedHuyen))
-                    {
-                        if (form.ShowDialog() == DialogResult.OK)
-                        {
-                            _controllerUserAccounts.LogAction(username, $"Sua Huyen{selectedHuyen.HuyenId}");
-                            _dbContext.SaveChanges();
-                            LoadHuyenList();
-                        }
-                    }
-                }
-            }
+            ShowError(ex);
         }
+    }
 
-
-        private void XoaHuyen_Click(object sender, EventArgs e)
+    private void XoaHuyen_Click(object sender, EventArgs e)
+    {
+        if (DanhSachHuyenDGV.SelectedRows.Count == 0) return;
+        if (DanhSachHuyenDGV.SelectedRows[0].DataBoundItem is not HuyenTable selected) return;
+        if (MessageBox.Show("Bạn có chắc chắn muốn xoá huyện này? Toàn bộ xã thuộc huyện sẽ bị xoá theo.",
+                "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
         {
-            if (DanhSachHuyenDGV.SelectedRows.Count > 0)
-            {
-                var selectedHuyen = DanhSachHuyenDGV.SelectedRows[0].DataBoundItem as HuyenTable;
-                if (selectedHuyen != null &&
-                    MessageBox.Show("Bạn có chắc chắn muốn xoá huyện này?", "Xác nhận", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                {
-                    var xas = _dbContext.XaTables.Where(x => x.HuyenId == selectedHuyen.HuyenId).ToList();
-                    _dbContext.XaTables.RemoveRange(xas);
-
-                    _dbContext.HuyenTables.Remove(selectedHuyen);
-                    _controllerUserAccounts.LogAction(username, $"Xoa Huyen{selectedHuyen.TenHuyen}");
-                    _dbContext.SaveChanges();
-                    LoadHuyenList();
-                    ClearXaList();
-                }
-            }
+            return;
         }
 
-
-        private void ThemXa_Click(object sender, EventArgs e)
+        try
         {
-            if (DanhSachHuyen.SelectedValue is int selectedHuyenId)
-            {
-                using (var form = new XaForm())
-                {
-                    if (form.ShowDialog() == DialogResult.OK)
-                    {
-                        var newXa = form.Xa;
-                        newXa.HuyenId = selectedHuyenId;
-                        _dbContext.XaTables.Add(newXa);
-                        _dbContext.SaveChanges();
-                        _controllerUserAccounts.LogAction(username, $"Them Xa{newXa.TenXa}");
-                        LoadXaList(selectedHuyenId);
-                    }
-                }
-            }
+            _huyenService.Delete(selected.HuyenId, _username);
+            LoadHuyenList();
+            ClearXaList();
         }
-
-        private void SuaXa_Click(object sender, EventArgs e)
+        catch (Exception ex)
         {
-            if (DanhSachXa.SelectedRows.Count > 0)
-            {
-                var selectedXa = DanhSachXa.SelectedRows[0].DataBoundItem as XaTable;
-                if (selectedXa != null)
-                {
-                    using (var form = new XaForm(selectedXa))
-                    {
-                        if (form.ShowDialog() == DialogResult.OK)
-                        {
-                            _dbContext.SaveChanges();
-                            _controllerUserAccounts.LogAction(username, $"Sua Xa{selectedXa.XaId}");
-                            LoadXaList(selectedXa.HuyenId);
-                            LoadHuyenList();
-                        }
-                    }
-                }
-            }
+            ShowError(ex);
         }
+    }
 
-        private void XoaXa_Click(object sender, EventArgs e)
+    private void ThemXa_Click(object sender, EventArgs e)
+    {
+        if (DanhSachHuyen.SelectedValue is not int selectedHuyenId)
         {
-            if (DanhSachXa.SelectedRows.Count > 0)
-            {
-                var selectedXa = DanhSachXa.SelectedRows[0].DataBoundItem as XaTable;
-                if (selectedXa != null &&
-                    MessageBox.Show("Bạn có chắc chắn muốn xoá xã này?", "Xác nhận", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                {
-                    _dbContext.XaTables.Remove(selectedXa);
-                    _dbContext.SaveChanges();
-                    _controllerUserAccounts.LogAction(username, $"Xoa xa{selectedXa.XaId}");
-                    LoadXaList(selectedXa.HuyenId);
-                }
-            }
+            MessageBox.Show("Vui lòng chọn huyện trước khi thêm xã.", "Thiếu huyện",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
         }
 
-        private void textBox2_TextChanged(object sender, EventArgs e)
+        using var form = new XaForm();
+        if (form.ShowDialog() != DialogResult.OK)
         {
-            if (_bindingSource == null)
-            {
-                return;
-            }
-            string searchText = textBox2.Text.Trim();
-            if (!string.IsNullOrEmpty(searchText))
-            {
-                var filteredList = _dbContext.XaTables
-                    .AsEnumerable()
-                    .Where(x => x.TenXa.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-                _bindingSource.DataSource = filteredList;
-            }
-            else
-            {
-                if (DanhSachHuyen.SelectedValue is int selectedHuyenId)
-                {
-                    LoadXaList(selectedHuyenId);
-                }
-            }
+            return;
         }
 
-        private void textBox3_TextChanged(object sender, EventArgs e)
+        try
         {
-            if (_bindingSource == null)
-            {
-                return;
-            }
-
-            string searchText = textBox3.Text.Trim();
-            if (!string.IsNullOrEmpty(searchText))
-            {
-                var filteredList = _dbContext.HuyenTables
-                    .AsEnumerable()
-                    .Where(h => h.TenHuyen.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                _bindingSource2.DataSource = filteredList;
-                DanhSachHuyenDGV.DataSource = _bindingSource2;
-            }
-            else
-            {
-                _bindingSource2.DataSource = _dbContext.HuyenTables.ToList();
-                DanhSachHuyenDGV.DataSource = _bindingSource2;
-            }
+            _xaService.Create(selectedHuyenId, form.Xa.TenXa, form.Xa.Info, _username);
+            LoadXaList(selectedHuyenId);
         }
-
-        private void button1_Click(object sender, EventArgs e)
+        catch (Exception ex)
         {
-            LoadLogList();
+            ShowError(ex);
         }
+    }
 
-        private void DanhSachLog_CellClick(object sender, DataGridViewCellEventArgs e)
+    private void SuaXa_Click(object sender, EventArgs e)
+    {
+        if (DanhSachXa.SelectedRows.Count == 0) return;
+        if (DanhSachXa.SelectedRows[0].DataBoundItem is not XaTable selected) return;
+
+        var clone = new XaTable
         {
-            if (DanhSachLog.SelectedRows.Count > 0)
-            {
-                var selectedlog = DanhSachLog.SelectedRows[0].DataBoundItem as LogTable;
-                if (selectedlog != null)
-                {
-                    richTextBox1.Text = selectedlog.LogEvent;
-                    richTextBox2.Text = selectedlog.LogType;
-                }
-            }
-        }
+            XaId = selected.XaId,
+            TenXa = selected.TenXa,
+            Info = selected.Info,
+            HuyenId = selected.HuyenId,
+        };
 
-        private void textBox1_TextChanged(object sender, EventArgs e)
+        using var form = new XaForm(clone);
+        if (form.ShowDialog() != DialogResult.OK)
         {
-            if (_bindingSourceLog == null)
-            {
-                return;
-            }
-
-            string searchText = textBox1.Text.Trim();
-            if (!string.IsNullOrEmpty(searchText))
-            {
-                var filteredList = _dbContext.LogTables
-                    .AsEnumerable()
-                    .Where(h => h.LogEvent.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                _bindingSourceLog.DataSource = filteredList;
-                DanhSachLog.DataSource = _bindingSourceLog;
-            }
-            else
-            {
-                _bindingSourceLog.DataSource = _dbContext.LogTables.ToList();
-                DanhSachLog.DataSource = _bindingSourceLog;
-            }
+            return;
         }
 
-        private void button2_Click(object sender, EventArgs e)
+        try
         {
-            if (textBox4.Text != null && richTextBox4.Text != null)
-            {
-                var newins = new InstructionTable();
-                newins.InstructionName = textBox4.Text;
-                newins.InstructionContent = richTextBox3.Text;
-                _dbContext.InstructionTables.Add(newins);
-                _dbContext.SaveChanges();
-                textBox4.Text = string.Empty;
-                richTextBox3.Text = string.Empty;
-                LoadInsList();
-                _controllerUserAccounts.LogAction(username, $"Add instruction{newins.InstructionName}");
-            }
+            _xaService.Update(clone, _username);
+            LoadXaList(clone.HuyenId);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void XoaXa_Click(object sender, EventArgs e)
+    {
+        if (DanhSachXa.SelectedRows.Count == 0) return;
+        if (DanhSachXa.SelectedRows[0].DataBoundItem is not XaTable selected) return;
+        if (MessageBox.Show("Bạn có chắc chắn muốn xoá xã này?", "Xác nhận",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
         }
 
-        private void button3_Click(object sender, EventArgs e)
+        try
         {
-            if (comboBox1.SelectedValue is int selectinsid)
-            {
-                MessageBox.Show("Bạn có chắc chắn muốn xoá huong dan này?", "Xác nhận", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                {
-                    var delins = _dbContext.InstructionTables.Find(selectinsid);
-                    _dbContext.InstructionTables.Remove(delins);
-                    _dbContext.SaveChanges();
-                    _controllerUserAccounts.LogAction(username, $"Delete instruction{delins.InstructionName}");
-                }
+            _xaService.Delete(selected.XaId, _username);
+            LoadXaList(selected.HuyenId);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void textBox2_TextChanged(object sender, EventArgs e)
+    {
+        if (DanhSachHuyen.SelectedValue is not int huyenId) return;
+        _xaBinding.DataSource = _xaService.Search(huyenId, textBox2.Text);
+    }
+
+    private void textBox3_TextChanged(object sender, EventArgs e)
+    {
+        _huyenBinding.DataSource = _huyenService.Search(textBox3.Text);
+    }
+
+    private void button1_Click(object sender, EventArgs e) => LoadLogList();
+
+    private void DanhSachLog_CellClick(object sender, DataGridViewCellEventArgs e)
+    {
+        if (DanhSachLog.SelectedRows.Count == 0) return;
+        if (DanhSachLog.SelectedRows[0].DataBoundItem is not LogTable selected) return;
+        richTextBox1.Text = selected.LogEvent ?? string.Empty;
+        richTextBox2.Text = selected.LogType ?? string.Empty;
+    }
+
+    private void textBox1_TextChanged(object sender, EventArgs e)
+    {
+        _logBinding.DataSource = _logQueryService.Search(textBox1.Text);
+    }
+
+    private void button2_Click(object sender, EventArgs e)
+    {
+        var name = textBox4.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            MessageBox.Show("Tiêu đề hướng dẫn không được để trống.", "Thiếu dữ liệu",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
         }
 
-        private void comboBox1_SelectedIndexChanged(object sender, EventArgs e)
+        try
         {
-            if (comboBox1.SelectedValue is int selectinsid)
-            {
-                var item = _dbContext.InstructionTables.Find(selectinsid);
-                richTextBox4.Text = item.InstructionContent;
-            }
+            _instructionService.Create(name, richTextBox3.Text, _username);
+            textBox4.Clear();
+            richTextBox3.Clear();
+            LoadInstructionList();
         }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void button3_Click(object sender, EventArgs e)
+    {
+        if (comboBox1.SelectedValue is not int id) return;
+        if (MessageBox.Show("Bạn có chắc chắn muốn xoá hướng dẫn này?", "Xác nhận",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            _instructionService.Delete(id, _username);
+            LoadInstructionList();
+            richTextBox4.Clear();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void comboBox1_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        if (comboBox1.SelectedValue is not int id)
+        {
+            richTextBox4.Clear();
+            return;
+        }
+
+        var item = _instructionService.Get(id);
+        richTextBox4.Text = item?.InstructionContent ?? string.Empty;
+    }
+
+    private static void ShowError(Exception ex)
+    {
+        MessageBox.Show(ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 }
